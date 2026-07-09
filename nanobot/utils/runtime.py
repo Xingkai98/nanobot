@@ -93,11 +93,17 @@ def external_lookup_signature(tool_name: str, arguments: Any) -> str | None:
     if not isinstance(arguments, dict):
         return None
     if tool_name == "web_fetch":
-        url = str(arguments.get("url") or "").strip()
+        raw_url = arguments.get("url")
+        if not isinstance(raw_url, str):
+            return None
+        url = raw_url.strip()
         if url:
             return f"web_fetch:{url.lower()}"
     if tool_name == "web_search":
-        query = str(arguments.get("query") or arguments.get("search_term") or "").strip()
+        raw_query = arguments.get("query") or arguments.get("search_term")
+        if not isinstance(raw_query, str):
+            return None
+        query = raw_query.strip()
         if query:
             return f"web_search:{query.lower()}"
     return None
