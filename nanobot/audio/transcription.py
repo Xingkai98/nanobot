@@ -9,6 +9,7 @@ HTTP details; those live in ``nanobot.providers.transcription``.
 from __future__ import annotations
 
 import os
+import re
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -81,10 +82,35 @@ def _provider_default_api_base(provider: str) -> str | None:
     return spec.default_api_base if spec else None
 
 
+_ENV_PLACEHOLDER_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _resolve_env_placeholders(value: str) -> str | None:
+    """Resolve ``${ENV_VAR}`` placeholders in *value*.
+
+    Returns the resolved string, or ``None`` when a referenced variable is
+    missing so callers can treat the key as unconfigured.
+    """
+    result = value
+    for match in _ENV_PLACEHOLDER_RE.finditer(value):
+        var_name = match.group(1)
+        resolved = os.environ.get(var_name)
+        if resolved is None:
+            return None
+        result = result.replace(match.group(0), resolved)
+    return result
+
+
 def _resolve_transcription_api_key(provider: str, provider_cfg: Any) -> str:
     api_key = getattr(provider_cfg, "api_key", None) if provider_cfg else None
     if api_key:
-        return api_key
+        # Resolve ${ENV_VAR} placeholders in the explicit API key only.
+        # A missing referenced variable means the provider is unconfigured.
+        resolved = _resolve_env_placeholders(api_key)
+        if resolved is None:
+            return ""
+        if resolved:
+            return resolved
 
     spec = find_by_name(provider)
     if provider == "siliconflow":
