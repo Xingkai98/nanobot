@@ -645,9 +645,11 @@ class MemoryStore:
         for message in messages:
             if not message.get("content"):
                 continue
-            tools = f" [tools: {', '.join(message['tools_used'])}]" if message.get("tools_used") else ""
+            tools_list = message.get("tools_used") or []
+            tools = f" [tools: {', '.join(tools_list)}]" if tools_list else ""
+            role = str(message.get("role") or "unknown").upper()
             lines.append(
-                f"[{message.get('timestamp', '?')[:16]}] {message['role'].upper()}{tools}: {message['content']}"
+                f"[{message.get('timestamp', '?')[:16]}] {role}{tools}: {message['content']}"
             )
         return "\n".join(lines)
 
