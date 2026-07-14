@@ -77,6 +77,7 @@ from nanobot.cli.stream import StreamRenderer, ThinkingSpinner  # noqa: E402
 from nanobot.config.paths import get_workspace_path, is_default_workspace  # noqa: E402
 from nanobot.config.schema import Config  # noqa: E402
 from nanobot.security.network import is_loopback_host  # noqa: E402
+from nanobot.session.keys import UNIFIED_SESSION_KEY  # noqa: E402
 from nanobot.utils.evaluator import evaluate_response, resolve_evaluator_prompt  # noqa: E402
 from nanobot.utils.helpers import sync_workspace_templates  # noqa: E402
 from nanobot.utils.restart import (  # noqa: E402
@@ -281,6 +282,12 @@ def _pick_heartbeat_target_from_sessions(
             continue
         channel, chat_id = key.split(":", 1)
         if channel in {"cli", "system"}:
+            continue
+        # Unified sessions share one key across all channels.
+        # Pick the first enabled channel as the heartbeat target.
+        if key == UNIFIED_SESSION_KEY:
+            if enabled:
+                return next(iter(enabled)), "default"
             continue
         if channel in enabled and chat_id:
             return channel, chat_id
