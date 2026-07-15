@@ -620,13 +620,15 @@ async def test_openai_compat_preserves_extra_content_on_tool_calls() -> None:
     assert serialized["function"]["provider_specific_fields"] == {"inner": "value"}
 
 
-def test_openai_compat_parse_preserves_malformed_tool_arguments() -> None:
+def test_openai_compat_parse_repairs_malformed_tool_arguments() -> None:
+    """Unquoted-key JSON is now repaired by parse_tool_arguments so tool calls
+    succeed instead of being rejected for non-object parameters."""
     with patch("nanobot.providers.openai_compat_provider.AsyncOpenAI"):
         provider = OpenAICompatProvider()
 
     result = provider._parse(_fake_tool_call_response_with_arguments('{path:"foo.txt"}'))
 
-    assert result.tool_calls[0].arguments == '{path:"foo.txt"}'
+    assert result.tool_calls[0].arguments == {"path": "foo.txt"}
 
 
 def test_openai_compat_parse_preserves_array_tool_arguments() -> None:

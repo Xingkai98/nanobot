@@ -7,8 +7,15 @@ from nanobot.providers.base import (
 )
 
 
-def test_parse_tool_arguments_preserves_malformed_executable_arguments() -> None:
-    assert parse_tool_arguments('{path:"foo.txt"}') == '{path:"foo.txt"}'
+def test_parse_tool_arguments_repairs_malformed_executable_arguments() -> None:
+    """Unquoted keys and truncated JSON are repaired so tool calls succeed
+    instead of looping on parameter errors (e.g. update_goal truncation)."""
+    assert parse_tool_arguments('{path:"foo.txt"}') == {"path": "foo.txt"}
+    assert parse_tool_arguments('{"recap": ') == {"recap": ""}
+    assert parse_tool_arguments('{"action": "complete", "recap": "done') == {
+        "action": "complete",
+        "recap": "done",
+    }
 
 
 def test_parse_tool_arguments_preserves_non_object_executable_arguments() -> None:

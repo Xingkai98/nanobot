@@ -380,7 +380,8 @@ class TestParseResponseOutput:
         assert result.tool_calls[0].id == "call_1|fc_1"
 
     def test_malformed_tool_arguments_logged(self):
-        """Malformed JSON arguments should log a warning and remain non-object."""
+        """Truncated/non-object JSON is preserved when json_repair produces
+        a non-dict result (e.g. a list); the warning is still logged."""
         resp = {
             "output": [{
                 "type": "function_call",
@@ -897,7 +898,8 @@ class TestConsumeSdkStream:
 
     @pytest.mark.asyncio
     async def test_malformed_tool_args_logged(self):
-        """Malformed JSON in streaming tool args should log a warning and remain non-object."""
+        """Truncated JSON in streaming tool args is preserved when
+        json_repair produces a non-dict result; the warning logs."""
         item_added = MagicMock(type="function_call", call_id="c1", id="fc1", arguments="")
         item_added.name = "f"
         ev1 = MagicMock(type="response.output_item.added", item=item_added)

@@ -94,8 +94,10 @@ def parse_tool_arguments(arguments: Any) -> Any:
     """Parse provider tool arguments without guessing executable parameters.
 
     Valid JSON object strings become dicts. Empty strings become no-arg calls.
-    Malformed JSON and JSON array/scalar values are preserved so ToolRegistry
-    can reject them before execution.
+    Truncated JSON (common with streaming providers) is repaired via
+    ``json_repair`` so tools such as ``update_goal`` do not loop on a
+    parameter-schema mismatch.  Truly malformed inputs that cannot be repaired
+    are preserved so ``ToolRegistry`` can reject them before execution.
     """
     if arguments is None:
         return {}
@@ -109,7 +111,13 @@ def parse_tool_arguments(arguments: Any) -> Any:
     try:
         parsed = json.loads(stripped)
     except Exception:
-        return arguments
+        try:
+            parsed = json_repair.loads(stripped)
+        except Exception:
+            return arguments
+        if not isinstance(parsed, dict):
+            return arguments
+        return parsed
     return arguments if parsed is None else parsed
 
 

@@ -295,8 +295,11 @@ async def test_runner_rejects_near_miss_tool_name_without_executing():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("arguments", ['{path:"notes.txt"}', "null"])
+@pytest.mark.parametrize("arguments", ["null", "42"])
 async def test_runner_rejects_openai_compat_invalid_arguments_without_executing(arguments):
+    """Non-object JSON (null, numbers, booleans, unquoted strings) is still
+    rejected before execution even after the provider-level parse repairs
+    truncated/repairable tool arguments."""
     with patch("nanobot.providers.openai_compat_provider.AsyncOpenAI"):
         parsed = OpenAICompatProvider()._parse({
             "choices": [{
@@ -318,7 +321,6 @@ async def test_runner_rejects_openai_compat_invalid_arguments_without_executing(
     result, shared_events = await _run_optional_tool_response(parsed)
 
     assert result.final_content == "done"
-    assert parsed.tool_calls[0].arguments == arguments
     assert result.tools_used == []
     assert shared_events == []
     tool_message = _tool_message(result, "call_1")
@@ -342,6 +344,8 @@ async def test_runner_rejects_openai_responses_malformed_arguments_without_execu
     result, shared_events = await _run_optional_tool_response(parsed)
 
     assert result.final_content == "done"
+    # parse_tool_arguments attempts json_repair, but the result ["bad"] is
+    # not a dict, so the original string is preserved for ToolRegistry to reject.
     assert parsed.tool_calls[0].arguments == "{bad"
     assert result.tools_used == []
     assert shared_events == []
