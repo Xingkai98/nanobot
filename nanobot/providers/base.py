@@ -953,7 +953,7 @@ class LLMProvider(ABC):
                 break
 
             base_delay = delays[min(attempt - 1, len(delays) - 1)]
-            delay = self._extract_retry_after_from_response(response) or base_delay
+            delay = max(self._extract_retry_after_from_response(response) or base_delay, 1)
             if persistent:
                 delay = min(delay, self._PERSISTENT_MAX_DELAY)
 
