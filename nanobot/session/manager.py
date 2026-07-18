@@ -811,7 +811,16 @@ class SessionManager:
         """
         path = self._get_session_path(key)
         if not path.exists():
-            return None
+            # Fall back to legacy paths (parity with _load())
+            for fallback_path, _description in [
+                (self._get_legacy_lossy_path(key), "legacy lossy path"),
+                (self._get_legacy_session_path(key), "legacy path"),
+            ]:
+                if fallback_path.exists():
+                    path = fallback_path
+                    break
+            else:
+                return None
         try:
             messages: list[dict[str, Any]] = []
             metadata: dict[str, Any] = {}
@@ -854,7 +863,16 @@ class SessionManager:
         """
         path = self._get_session_path(key)
         if not path.exists():
-            return None
+            # Fall back to legacy paths (parity with _load())
+            for fallback_path, _description in [
+                (self._get_legacy_lossy_path(key), "legacy lossy path"),
+                (self._get_legacy_session_path(key), "legacy path"),
+            ]:
+                if fallback_path.exists():
+                    path = fallback_path
+                    break
+            else:
+                return None
         try:
             with open(path, encoding="utf-8") as f:
                 for line in f:
