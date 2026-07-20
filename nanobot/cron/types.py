@@ -78,9 +78,9 @@ class CronRunRecord:
     @classmethod
     def from_store_dict(cls, data: dict[str, Any]) -> CronRunRecord:
         return cls(
-            run_at_ms=int(get_camel_snake(data, "runAtMs", "run_at_ms", 0)),
+            run_at_ms=int(get_camel_snake(data, "runAtMs", "run_at_ms", 0) or 0),
             status=data["status"],
-            duration_ms=int(get_camel_snake(data, "durationMs", "duration_ms", 0)),
+            duration_ms=int(get_camel_snake(data, "durationMs", "duration_ms", 0) or 0),
             error=data.get("error"),
         )
 
