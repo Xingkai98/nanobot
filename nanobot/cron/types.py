@@ -131,7 +131,7 @@ class CronJob:
             record if isinstance(record, CronRunRecord) else CronRunRecord(**record)
             for record in state_kwargs.get("run_history", [])
         ]
-        kwargs["schedule"] = CronSchedule(**kwargs.get("schedule", {"kind": "every"}))
+        kwargs["schedule"] = CronSchedule(**(kwargs.get("schedule") or {"kind": "every"}))
         kwargs["payload"] = CronPayload(**kwargs.get("payload", {}))
         kwargs["state"] = CronJobState(**state_kwargs)
         return cls(**kwargs)
