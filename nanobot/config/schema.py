@@ -154,6 +154,13 @@ class AgentDefaults(Base):
         validation_alias=AliasChoices("idleCompactAfterMinutes", "sessionTtlMinutes"),
         serialization_alias="idleCompactAfterMinutes",
     )  # Auto-compact idle threshold in minutes (0 = disabled)
+    idle_compact_scan_interval_seconds: int = Field(
+        default=1,
+        ge=1,
+        le=300,
+        validation_alias=AliasChoices("idleCompactScanIntervalSeconds"),
+        serialization_alias="idleCompactScanIntervalSeconds",
+    )  # Seconds between idle-compaction scans (higher = less CPU for Raspberry Pi, etc.)
     consolidation_ratio: float = Field(
         default=0.5,
         ge=0.1,
