@@ -207,20 +207,33 @@ def _parse_pdf_page_range(pages: str | None, total_pages: int) -> tuple[int, int
 
 
 def _extract_docx(path: Path) -> str:
-    """Extract text from DOCX using python-docx."""
+    """Extract text from DOCX using python-docx, including table content."""
     try:
         from docx import Document as DocxDocument
     except ImportError:
         return "[error: python-docx not installed]"
+    from docx.oxml.ns import qn
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
     try:
         if error := _office_archive_error(path):
             return error
         doc = DocxDocument(path)
         collector = _TextCollector(_MAX_TEXT_LENGTH)
-        for paragraph in doc.paragraphs:
-            text = paragraph.text.strip()
-            if text and not collector.add(text, separator="\n\n"):
-                break
+        # Walk body children in document order so paragraphs and tables
+        # are extracted in their original interleaved sequence.
+        for child in doc.element.body:
+            if child.tag == qn("w:p"):
+                text = Paragraph(child, doc).text.strip()
+                if text and not collector.add(text, separator="\n\n"):
+                    break
+            elif child.tag == qn("w:tbl"):
+                table = Table(child, doc)
+                for row in table.rows:
+                    cells = [cell.text.strip() for cell in row.cells]
+                    if any(cells):
+                        if not collector.add(" | ".join(cells), separator="\n"):
+                            break
         return collector.render()
     except Exception as e:
         logger.exception("Failed to extract DOCX {}", path)
