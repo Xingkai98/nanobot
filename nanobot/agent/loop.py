@@ -1627,6 +1627,12 @@ class AgentLoop:
             and not ctx.suppress_response
         ):
             ctx.final_content = EMPTY_FINAL_RESPONSE_MESSAGE
+        elif (
+            ctx.kind is not TurnKind.USER
+            and ctx.final_content == EMPTY_FINAL_RESPONSE_MESSAGE
+        ):
+            ctx.final_content = ""
+            ctx.suppress_response = True
 
         latency_started_at = (
             ctx.visible_run_started_at
