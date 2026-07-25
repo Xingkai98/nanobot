@@ -143,7 +143,10 @@ class CronJob:
             record if isinstance(record, CronRunRecord) else CronRunRecord(**record)
             for record in state_kwargs.get("run_history", [])
         ]
-        kwargs["schedule"] = CronSchedule(**kwargs.get("schedule", {"kind": "every"}))
+        schedule_data = kwargs.get("schedule")
+        if not schedule_data:
+            schedule_data = {"kind": "every"}
+        kwargs["schedule"] = CronSchedule(**schedule_data)
         kwargs["payload"] = CronPayload(**kwargs.get("payload", {}))
         kwargs["state"] = CronJobState(**state_kwargs)
         return cls(**kwargs)
@@ -155,7 +158,7 @@ class CronJob:
             id=data["id"],
             name=data["name"],
             enabled=data.get("enabled", True),
-            schedule=CronSchedule.from_store_dict(data["schedule"]),
+            schedule=CronSchedule.from_store_dict(data.get("schedule") or {"kind": "every"}),
             payload=CronPayload.from_store_dict(data.get("payload") or {}),
             state=CronJobState.from_store_dict(data.get("state") or {}),
             created_at_ms=_store_int(get_camel_snake(data, "createdAtMs", "created_at_ms", 0)),
