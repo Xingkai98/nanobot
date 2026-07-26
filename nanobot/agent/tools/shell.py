@@ -212,7 +212,7 @@ class ExecTool(Tool):
         self.working_dir = working_dir
         self.sandbox = sandbox
         self.deny_patterns = (deny_patterns or []) + [
-            r"\brm\s+-[rf]{1,2}\b",          # rm -r, rm -rf, rm -fr
+            r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*\b",  # rm -r, rm -rf, rm -fr (only with -r flag; safe /tmp targets bypassed in _check_rm_targets)
             r"\bdel\s+/[fq]\b",              # del /f, del /q
             r"\brmdir\s+/s\b",               # rmdir /s
             r"(?:^|[;&|]\s*)format(?!=)\b",   # format (as standalone command only)
@@ -741,6 +741,81 @@ class ExecTool(Tool):
                 env[key] = val
         return env
 
+    @staticmethod
+    def _rm_targets_are_safe(command: str) -> bool:
+        """Return True if all rm -r targets are safe static /tmp/<name> paths (#5005).
+
+        Safe:   rm -rf /tmp/mybuild
+        Unsafe: rm -rf /tmp/*  (glob)
+                rm -rf /tmp/${VAR}  (variable)
+                rm -rf /tmp/$(cmd)  (command substitution)
+                rm -rf /tmp/foo/bar  (nested)
+                rm -rf /tmp  (deleting /tmp itself)
+                rm -rf /home/user/x  (non-/tmp path)
+                rm -rf -- /dev/sda  (non-/tmp via -- separator)
+        """
+        # Quick check: is this an rm command?
+        rm_match = re.search(r'\brm\b', command, re.IGNORECASE)
+        if not rm_match:
+            return True
+
+        # Block glob / wildcard characters anywhere in the rm command
+        if re.search(r'[\*\?\[\]]', command):
+            return False
+
+        # Block variable expansion and command substitution
+        if re.search(r'[\$`]', command):
+            return False
+
+        # Block path traversal
+        if re.search(r'(?:^|\s)\.\.(?:\s|/|$)', command):
+            return False
+
+        # Rough tokenization: split on whitespace after 'rm'
+        after_rm = command[rm_match.end():].strip()
+        tokens = after_rm.split()
+
+        # Parse flags and targets, respecting '--' separator
+        has_r = False
+        past_dashdash = False
+        paths: list[str] = []
+
+        for tok in tokens:
+            if past_dashdash:
+                paths.append(tok.strip('\'"'))
+                continue
+            if tok == '--':
+                past_dashdash = True
+                continue
+            if tok.startswith('-') and not tok.startswith('--'):
+                if 'r' in tok[1:]:
+                    has_r = True
+                continue
+            # Not a flag — it's a path argument
+            paths.append(tok.strip('\'"'))
+
+        if not has_r:
+            return True  # Not recursive rm — don't interfere
+
+        if not paths:
+            return False  # rm -r with no targets
+
+        for p in paths:
+            # Block /tmp or /tmp/ (deleting /tmp itself)
+            if p in ('/tmp', '/tmp/'):
+                return False
+
+            # Only allow paths under /tmp/
+            if not p.startswith('/tmp/'):
+                return False
+
+            # Block nested paths: /tmp/foo/bar
+            inner = p[5:]  # Strip /tmp/ prefix
+            if '/' in inner or not inner:
+                return False
+
+        return True
+
     def _guard_command(
         self,
         command: str,
@@ -765,6 +840,10 @@ class ExecTool(Tool):
         if not explicitly_allowed:
             for pattern in self.deny_patterns:
                 if re.search(pattern, lower):
+                    # Target-aware rm -r check (#5005): allow safe static /tmp/<name> targets
+                    if pattern == r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*\b":
+                        if self._rm_targets_are_safe(cmd):
+                            continue
                     return ToolResult.error("Error: Command blocked by deny pattern filter")
 
             if self.allow_patterns:

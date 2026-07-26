@@ -6,24 +6,74 @@ from nanobot.agent.tools.shell import ExecTool
 
 
 def test_deny_patterns_block_rm_rf():
-    """Baseline: rm -rf is blocked by default deny list."""
+    """rm -rf with dangerous targets (glob / non-/tmp) is blocked by default deny list."""
     tool = ExecTool()
-    result = tool._guard_command("rm -rf /tmp/build", "/tmp")
+    # glob target
+    result = tool._guard_command("rm -rf /tmp/*", "/tmp")
+    assert result is not None
+    assert "deny pattern filter" in result.lower()
+    # non-/tmp absolute target
+    result = tool._guard_command("rm -rf /home/user/stuff", "/tmp")
+    assert result is not None
+    assert "deny pattern filter" in result.lower()
+    # nested /tmp path
+    result = tool._guard_command("rm -rf /tmp/foo/bar", "/tmp")
+    assert result is not None
+    assert "deny pattern filter" in result.lower()
+    # deleting /tmp itself
+    result = tool._guard_command("rm -rf /tmp", "/tmp")
+    assert result is not None
+    assert "deny pattern filter" in result.lower()
+    # /tmp/ (trailing slash)
+    result = tool._guard_command("rm -rf /tmp/", "/tmp")
+    assert result is not None
+    assert "deny pattern filter" in result.lower()
+    # via -- separator to non-/tmp path
+    result = tool._guard_command("rm -rf -- /home/user/stuff", "/tmp")
+    assert result is not None
+    assert "deny pattern filter" in result.lower()
+    # via -- separator to /dev/sda
+    result = tool._guard_command("rm -rf -- /dev/sda", "/tmp")
+    assert result is not None
+    assert "deny pattern filter" in result.lower()
+    # separated flags (rm -r -f)
+    result = tool._guard_command("rm -r -f /home/user/stuff", "/tmp")
+    assert result is not None
+    assert "deny pattern filter" in result.lower()
+    # variable in target
+    result = tool._guard_command("rm -rf /tmp/${DIR}", "/tmp")
     assert result is not None
     assert "deny pattern filter" in result.lower()
 
 
+def test_safe_tmp_rm_allowed():
+    """rm -rf on a static /tmp/<name> target is allowed (#5005)."""
+    tool = ExecTool()
+    result = tool._guard_command("rm -rf /tmp/build", "/tmp")
+    assert result is None
+    # with explicit -- separator
+    result = tool._guard_command("rm -rf -- /tmp/build", "/tmp")
+    assert result is None
+    # separated flags
+    result = tool._guard_command("rm -r -f /tmp/build", "/tmp")
+    assert result is None
+    # rm -f without -r is not blocked
+    result = tool._guard_command("rm -f /tmp/somefile", "/tmp")
+    assert result is None
+
+
 def test_allow_patterns_bypass_deny():
     """allow_patterns take priority: matching command skips deny check."""
-    tool = ExecTool(allow_patterns=[r"rm\s+-rf\s+/tmp/.*"])
-    result = tool._guard_command("rm -rf /tmp/build", "/tmp")
+    tool = ExecTool(allow_patterns=[r"rm\s+-rf\s+/opt/build"])
+    result = tool._guard_command("rm -rf /opt/build", "/opt")
     assert result is None
 
 
 def test_allow_patterns_must_match_to_bypass():
     """Non-matching allow_patterns do NOT bypass deny."""
     tool = ExecTool(allow_patterns=[r"rm\s+-rf\s+/opt/"])
-    result = tool._guard_command("rm -rf /tmp/build", "/tmp")
+    # rm -rf /tmp/* is dangerous (glob) — blocked regardless of allow pattern mismatch
+    result = tool._guard_command("rm -rf /tmp/*", "/tmp")
     assert result is not None
     assert "deny pattern filter" in result.lower()
 
@@ -33,8 +83,8 @@ def test_extra_deny_patterns_from_config():
     tool = ExecTool(deny_patterns=[r"\bping\b"])
     # ping is blocked by extra deny
     assert tool._guard_command("ping example.com", "/tmp") is not None
-    # rm -rf still blocked by built-in deny
-    assert tool._guard_command("rm -rf /tmp/x", "/tmp") is not None
+    # rm -rf with glob is blocked by built-in deny
+    assert tool._guard_command("rm -rf /tmp/*", "/tmp") is not None
 
 
 def test_allow_patterns_bypass_extra_deny():
