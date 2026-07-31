@@ -134,10 +134,19 @@ class AutoCompact:
         if entry:
             return session, self._format_summary(entry[0], entry[1])
         # Cold path: summary persisted in session metadata (process restarted).
+        # Defensive: tolerate hand-edited, legacy, or partially written metadata
+        # so a malformed field does not abort the turn.
         meta = session.metadata.get("_last_summary")
         if isinstance(meta, dict):
-            return session, self._format_summary(
-                cast(str, meta["text"]),
-                datetime.fromisoformat(cast(str, meta["last_active"])),
-            )
+            text = meta.get("text")
+            if isinstance(text, str) and text.strip():
+                last_active_str = meta.get("last_active")
+                if isinstance(last_active_str, str):
+                    try:
+                        last_active = datetime.fromisoformat(last_active_str)
+                    except ValueError:
+                        last_active = session.updated_at
+                else:
+                    last_active = session.updated_at
+                return session, self._format_summary(text, last_active)
         return session, None
