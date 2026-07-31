@@ -108,6 +108,27 @@ from nanobot.webui.workspaces import WebUIWorkspaceController
 _SLOW_WEBUI_HTTP_LOG_MS = 1_000
 _AUTOMATION_VALUES_HEADER = "X-Nanobot-Automation-Values"
 
+# Hard-coded MIME types for common static web assets.
+# On Windows, mimetypes.guess_type() reads the registry which may return
+# text/plain for .js files (associated with Windows Script Host), causing
+# browsers to reject <script type="module"> with strict MIME checking.
+_STATIC_MIME: dict[str, str] = {
+    ".js": "application/javascript",
+    ".mjs": "application/javascript",
+    ".css": "text/css",
+    ".html": "text/html",
+    ".json": "application/json",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".ico": "image/x-icon",
+    ".woff": "font/woff",
+    ".woff2": "font/woff2",
+    ".wasm": "application/wasm",
+}
+
 if TYPE_CHECKING:
     from nanobot.bus.queue import MessageBus
     from nanobot.channels.websocket.runtime import WebSocketConfig
@@ -1082,7 +1103,9 @@ class GatewayHTTPHandler:
         except OSError as e:
             self._log.warning("static: failed to read {}: {}", candidate, e)
             return _http_error(500, "Internal Server Error")
-        ctype, _ = mimetypes.guess_type(candidate.name)
+        ctype = _STATIC_MIME.get(candidate.suffix.lower())
+        if ctype is None:
+            ctype, _ = mimetypes.guess_type(candidate.name)
         if ctype is None:
             ctype = "application/octet-stream"
         if ctype.startswith("text/") or ctype in {"application/javascript", "application/json"}:
