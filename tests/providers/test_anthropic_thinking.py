@@ -72,10 +72,11 @@ def test_opus_4_7_omits_temperature_adaptive() -> None:
 
 
 def test_opus_4_7_omits_temperature_enabled() -> None:
-    """Enabled thinking (high) must also omit temperature for opus-4-7."""
+    """Enabled thinking (high) must use output_config.effort, not legacy thinking.budget_tokens."""
     kw = _build(_make_provider("claude-opus-4-7"), "high", max_tokens=4096)
     assert "temperature" not in kw
-    assert kw["thinking"]["type"] == "enabled"
+    assert "thinking" not in kw
+    assert kw["output_config"] == {"effort": "high"}
 
 
 def test_opus_4_7_omits_temperature_none() -> None:
@@ -93,6 +94,8 @@ def test_opus_4_8_omits_temperature_adaptive() -> None:
 def test_opus_4_8_omits_temperature_enabled() -> None:
     kw = _build(_make_provider("claude-opus-4-8"), "high", max_tokens=4096)
     assert "temperature" not in kw
+    assert "thinking" not in kw
+    assert kw["output_config"] == {"effort": "high"}
 
 
 def test_opus_4_8_omits_temperature_none() -> None:
@@ -108,6 +111,8 @@ def test_fable_omits_temperature_adaptive() -> None:
 def test_fable_omits_temperature_enabled() -> None:
     kw = _build(_make_provider("claude-fable-5"), "high", max_tokens=4096)
     assert "temperature" not in kw
+    assert "thinking" not in kw
+    assert kw["output_config"] == {"effort": "high"}
 
 
 def test_fable_omits_temperature_none() -> None:
@@ -124,13 +129,42 @@ def test_sonnet_5_omits_temperature_adaptive() -> None:
 def test_sonnet_5_omits_temperature_enabled() -> None:
     kw = _build(_make_provider("claude-sonnet-5"), "high", max_tokens=4096)
     assert "temperature" not in kw
-    assert kw["thinking"]["type"] == "enabled"
+    assert "thinking" not in kw
+    assert kw["output_config"] == {"effort": "high"}
 
 
 def test_sonnet_5_omits_temperature_none() -> None:
     kw = _build(_make_provider("anthropic/claude-sonnet-5"), None)
     assert "temperature" not in kw
     assert "thinking" not in kw
+
+
+# --- opus-5 (regression: was not in the omit_temperature / output_config list) ---
+
+def test_opus_5_omits_temperature_adaptive() -> None:
+    kw = _build(_make_provider("claude-opus-5"), "adaptive")
+    assert "temperature" not in kw
+    assert kw["thinking"] == {"type": "adaptive"}
+
+
+def test_opus_5_uses_output_config_for_explicit_effort() -> None:
+    kw = _build(_make_provider("claude-opus-5"), "high", max_tokens=4096)
+    assert "temperature" not in kw
+    assert "thinking" not in kw
+    assert kw["output_config"] == {"effort": "high"}
+
+
+def test_opus_5_omits_temperature_none() -> None:
+    kw = _build(_make_provider("claude-opus-5"), None)
+    assert "temperature" not in kw
+    assert "thinking" not in kw
+
+
+def test_opus_5_low_effort_output_config() -> None:
+    kw = _build(_make_provider("claude-opus-5"), "low")
+    assert "temperature" not in kw
+    assert "thinking" not in kw
+    assert kw["output_config"] == {"effort": "low"}
 
 
 def test_ordinary_model_sends_temperature() -> None:

@@ -564,12 +564,15 @@ class AnthropicProvider(LLMProvider):
         max_tokens = max(1, max_tokens)
         thinking_enabled = bool(reasoning_effort) and reasoning_effort.lower() != "none"
 
-        # Several Anthropic models (opus-4-7, opus-4-8, sonnet-5, fable) deprecated the
-        # `temperature` parameter — the API returns 400 if it is present.
+        # Several Anthropic models (opus-4-7, opus-4-8, opus-5, sonnet-5, fable) deprecated
+        # the `temperature` parameter — the API returns 400 if it is present.
+        # These same models use `output_config.effort` instead of the legacy
+        # `thinking.budget_tokens` shape for explicit (non-adaptive) reasoning effort.
         _model_lower = model_name.lower()
-        omit_temperature = any(
-            m in _model_lower for m in ("opus-4-7", "opus-4-8", "sonnet-5", "fable")
+        _new_model = any(
+            m in _model_lower for m in ("opus-4-7", "opus-4-8", "opus-5", "sonnet-5", "fable")
         )
+        omit_temperature = _new_model
 
         kwargs: dict[str, Any] = {
             "model": model_name,
@@ -588,10 +591,16 @@ class AnthropicProvider(LLMProvider):
             if not omit_temperature:
                 kwargs["temperature"] = 1.0
         elif thinking_enabled:
-            budget_map = {"low": 1024, "medium": 4096, "high": max(8192, max_tokens)}
-            budget = budget_map.get(cast(str, reasoning_effort).lower(), 4096)
-            kwargs["thinking"] = {"type": "enabled", "budget_tokens": budget}
-            kwargs["max_tokens"] = max(max_tokens, budget + 4096)
+            # Newer models (opus-4-7+, opus-5, sonnet-5, fable) use output_config.effort
+            # instead of the legacy thinking.budget_tokens shape. Sending budget_tokens
+            # to these models returns a 400.
+            if _new_model:
+                kwargs["output_config"] = {"effort": reasoning_effort.lower()}
+            else:
+                budget_map = {"low": 1024, "medium": 4096, "high": max(8192, max_tokens)}
+                budget = budget_map.get(cast(str, reasoning_effort).lower(), 4096)
+                kwargs["thinking"] = {"type": "enabled", "budget_tokens": budget}
+                kwargs["max_tokens"] = max(max_tokens, budget + 4096)
             if not omit_temperature:
                 kwargs["temperature"] = 1.0
         elif not omit_temperature:
