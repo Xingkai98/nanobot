@@ -834,6 +834,15 @@ export function ThreadShell({
       void client.sendSystemCommand(chatId, `/model ${name}`).catch(() => {});
     }
   }, [chatId, client]);
+  const handleModelBadgeClick = useCallback(() => {
+    if (modelPresetOptions.length > 1) {
+      const currentIndex = modelPresetOptions.findIndex(
+        (preset) => preset.name === activeModelPreset,
+      );
+      const nextIndex = (currentIndex + 1) % modelPresetOptions.length;
+      handleModelPresetChange(modelPresetOptions[nextIndex].name);
+    }
+  }, [modelPresetOptions, activeModelPreset, handleModelPresetChange]);
   const modelPresetOptions = useMemo(
     () => modelPresetOptionsFromSettings(settings),
     [settings],
@@ -1384,7 +1393,13 @@ export function ThreadShell({
           modelProviderLabel={modelBadge.providerLabel}
           modelNeedsSetup={modelBadge.needsSetup}
           fallbackModelName={fallbackModelName}
-          onModelBadgeClick={modelBadge.needsSetup ? onOpenModelSettings : undefined}
+          onModelBadgeClick={
+            modelBadge.needsSetup
+              ? onOpenModelSettings
+              : modelPresetOptions.length > 1
+                ? handleModelBadgeClick
+                : undefined
+          }
           variant={showHeroComposer ? "hero" : "thread"}
           slashCommands={slashCommands}
           cliApps={cliApps}
@@ -1427,7 +1442,13 @@ export function ThreadShell({
           modelProviderLabel={modelBadge.providerLabel}
           modelNeedsSetup={modelBadge.needsSetup}
           fallbackModelName={fallbackModelName}
-          onModelBadgeClick={modelBadge.needsSetup ? onOpenModelSettings : undefined}
+          onModelBadgeClick={
+            modelBadge.needsSetup
+              ? onOpenModelSettings
+              : modelPresetOptions.length > 1
+                ? handleModelBadgeClick
+                : undefined
+          }
           variant="hero"
           slashCommands={slashCommands}
           cliApps={cliApps}
