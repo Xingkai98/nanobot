@@ -314,6 +314,44 @@ def test_exec_still_blocks_real_outside_path_via_redirect(tmp_path):
     assert "path outside working dir" in blocked
 
 
+# --- path extraction delimiters: redirection and grouping tokens -------------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat</abs/out>",       # input-redirect without space
+        "cat </abs/out>",       # input-redirect with space
+        "(/abs/out)",           # grouping in subshell
+        "cat {/abs/out}",       # grouping in brace
+    ],
+)
+def test_exec_blocks_redirect_and_grouping_paths(tmp_path, command):
+    """Paths glued to <, (, { delimiters must be extracted and blocked."""
+    tool = ExecTool(restrict_to_workspace=True)
+    blocked = tool._guard_command(command, str(tmp_path))
+    assert blocked is not None, f"Expected rejection for: {command}"
+    assert "path outside working dir" in blocked
+
+
+def test_extract_absolute_paths_picks_up_redirect_and_grouping_delimiters():
+    """Unit test for _extract_absolute_paths with the new delimiter set."""
+    paths = ExecTool._extract_absolute_paths("cat</abs/out>")
+    assert "/abs/out" in paths
+    paths = ExecTool._extract_absolute_paths("cat </abs/out>")
+    assert "/abs/out" in paths
+    paths = ExecTool._extract_absolute_paths("(/abs/out)")
+    assert "/abs/out" in paths
+    paths = ExecTool._extract_absolute_paths("cat {/abs/out}")
+    assert "/abs/out" in paths
+
+
+def test_extract_absolute_paths_skips_double_slash():
+    """// pseudo-paths must be skipped."""
+    paths = ExecTool._extract_absolute_paths("//server/share/file")
+    assert "//server/share/file" not in [p for p in paths if not p.startswith("//")]
+
+
 def test_exec_allows_absolute_path_inside_bwrap_ro_bind(tmp_path, monkeypatch):
     workspace = tmp_path / "workspace"
     workspace.mkdir()

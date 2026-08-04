@@ -948,7 +948,11 @@ class ExecTool(Tool):
             r"(?<![A-Za-z])(?:[A-Za-z]:[^\s\"'|><;]*|\\\\[^\s\"'|><;]+(?:\\[^\s\"'|><;]+)*)",
             command
         )
-        posix_paths = re.findall(r"(?:^|[\s|>='\"])(/[^\s\"'>;|<]+)", command) # POSIX: /absolute only
+        posix_paths = re.findall(
+            r'(?:^|[\s|>=<({\x27\x22])(/[^\s\x22\x27>;|<({]+)', command
+        )  # POSIX: /absolute only; includes redirection and grouping delimiters
+        posix_paths = [p.rstrip(")}") for p in posix_paths]
+        posix_paths = [p for p in posix_paths if not p.startswith("//")]
         home_paths = re.findall(r"(?:^|[\s>='\"])(~[/+][^\s\"'>;|<]*)", command) # POSIX/Windows home shortcut: ~/ or ~+
         return win_paths + posix_paths + home_paths
 
