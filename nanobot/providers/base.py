@@ -97,12 +97,18 @@ class ToolCallRequest:
         return tool_call
 
 
-def parse_tool_arguments(arguments: Any) -> Any:
+def parse_tool_arguments(arguments: Any, *, schema: dict[str, Any] | None = None) -> Any:
     """Parse provider tool arguments without guessing executable parameters.
 
     Valid JSON object strings become dicts. Empty strings become no-arg calls.
     Malformed JSON and JSON array/scalar values are preserved so ToolRegistry
     can reject them before execution.
+
+    When *schema* (a JSON Schema object) is provided, nested string values that
+    should be objects or arrays per the schema are decoded.  Some
+    OpenAI-compatible providers encode nested objects/arrays as JSON strings
+    inside a valid top-level object; schema-guided coercion recovers them
+    without altering plain string fields.
     """
     if arguments is None:
         return {}
@@ -117,7 +123,86 @@ def parse_tool_arguments(arguments: Any) -> Any:
         parsed = json.loads(stripped)
     except Exception:
         return arguments
+
+    if isinstance(parsed, dict) and schema is not None and isinstance(schema.get("properties"), dict):
+        parsed = _coerce_nested_json(parsed, schema)
+
     return arguments if parsed is None else parsed
+
+
+def _schema_expects_container(schema: dict[str, Any]) -> bool:
+    """Return True when *schema* allows object or array values.
+
+    Follows ``oneOf`` / ``anyOf`` branches: if any branch expects a container
+    type, the JSON-string value could be a valid coercion target.
+    """
+    type_ = schema.get("type")
+    if isinstance(type_, list):
+        return "object" in type_ or "array" in type_
+    if type_ in ("object", "array"):
+        return True
+    for key in ("oneOf", "anyOf"):
+        branches = schema.get(key)
+        if isinstance(branches, list):
+            for branch in branches:
+                if isinstance(branch, dict) and _schema_expects_container(branch):
+                    return True
+    return False
+
+
+def _coerce_nested_json(
+    args: dict[str, Any],
+    schema: dict[str, Any],
+) -> dict[str, Any]:
+    """Decode string values that the *schema* expects to be objects or arrays.
+
+    Preserves string fields, malformed JSON, and JSON values whose type
+    doesn't match the schema — only unambiguous container→string→container
+    round-trips are coerced.
+    """
+    properties = schema.get("properties")
+    if not isinstance(properties, dict):
+        return args
+
+    result: dict[str, Any] = {}
+    for key, value in args.items():
+        if not isinstance(value, str):
+            result[key] = value
+            continue
+
+        prop_schema = properties.get(key)
+        if not isinstance(prop_schema, dict):
+            result[key] = value
+            continue
+
+        if not _schema_expects_container(prop_schema):
+            result[key] = value
+            continue
+
+        # A container type is expected. Try decoding the string as JSON
+        # and only accept the result when its type matches the schema.
+        try:
+            decoded = json.loads(value)
+        except Exception:
+            result[key] = value
+            continue
+
+        expected = prop_schema.get("type")
+        if isinstance(expected, list):
+            if isinstance(decoded, dict) and "object" in expected:
+                result[key] = decoded
+            elif isinstance(decoded, list) and "array" in expected:
+                result[key] = decoded
+            else:
+                result[key] = value
+        elif expected == "object" and isinstance(decoded, dict):
+            result[key] = decoded
+        elif expected == "array" and isinstance(decoded, list):
+            result[key] = decoded
+        else:
+            result[key] = value
+
+    return result
 
 
 def tool_arguments_object_for_replay(arguments: Any) -> dict[str, Any]:

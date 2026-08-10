@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from nanobot.agent.tools.base import Tool, ToolResult
 from nanobot.agent.tools.context import ContextAware, current_request_context
+from nanobot.providers.base import _coerce_nested_json
 
 if TYPE_CHECKING:
     from nanobot.runtime_context import RuntimeContextProvider
@@ -170,7 +171,14 @@ class ToolRegistry:
     @classmethod
     def _coerce_params(cls, tool: Tool, params: Any) -> Any:
         params = cls._coerce_argument_value(params)
-        return cls._unwrap_arguments_payload(tool, params)
+        params = cls._unwrap_arguments_payload(tool, params)
+        # Schema-guided nested coercion: some OpenAI-compatible providers
+        # encode nested object/array fields as JSON strings inside a valid
+        # top-level object.  Decode them when the tool schema says the field
+        # should be an object or array.
+        if isinstance(params, dict) and isinstance(tool.parameters, dict):
+            params = _coerce_nested_json(params, tool.parameters)
+        return params
 
     @classmethod
     def _unwrap_arguments_payload(cls, tool: Tool, params: Any) -> Any:
