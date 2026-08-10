@@ -215,6 +215,17 @@ async def maybe_generate_webui_title(
             response.finish_reason,
         )
         return False
+    # Re-fetch: if the session was replaced during the LLM await (e.g. /new
+    # created a fresh Session object), skip the title update.  Writing to the
+    # stale reference would overwrite new session data via sessions.save().
+    current = sessions.get_cached(session_key)
+    if current is not session:
+        logger.debug(
+            "Skipping stale WebUI title update for {} — session was replaced "
+            "during title generation.",
+            session_key,
+        )
+        return False
     session.metadata[WEBUI_TITLE_METADATA_KEY] = title
     sessions.save(session)
     return True

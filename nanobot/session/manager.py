@@ -1119,6 +1119,21 @@ class SessionManager:
         if not session.policy.persist:
             return
 
+        # Identity check: if the caller holds a stale reference that differs
+        # from the cached session, a background task likely raced with a
+        # /new (cmd_new) which called clear() → save() → invalidate().  The
+        # next turn has already created a fresh Session object, and writing
+        # this stale reference would silently overwrite new session data.
+        cached = self._cached(session.key)
+        if cached is not None and cached is not session:
+            logger.warning(
+                "Discarding stale session save for %s — cached session object "
+                "differs from the one being persisted (likely background task "
+                "racing with /new).",
+                session.key,
+            )
+            return
+
         archiver = self._file_cap_archiver
         if archiver is not None:
             session.enforce_file_cap(
