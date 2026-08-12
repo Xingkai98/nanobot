@@ -269,19 +269,20 @@ def _partition_styles(
     if not text_styles:
         return [[] for _ in chunks]
 
-    # Locate each chunk's UTF-16 start in plain_text. split_message lstrips at
-    # boundaries (but not before the first chunk), so we skip whitespace
-    # between chunks to mirror that.
+    # Locate each chunk's UTF-16 start in plain_text. split_message consumes
+    # only the selected boundary (a newline, or a space run), so locate each
+    # chunk sequentially rather than assuming all inter-chunk whitespace was
+    # stripped.
     chunk_ranges: list[tuple[int, int]] = []
     cursor = 0  # Python codepoint cursor in plain_text
-    for i, chunk in enumerate(chunks):
-        if i > 0:
-            while cursor < len(plain_text) and plain_text[cursor].isspace():
-                cursor += 1
-        utf16_start = _utf16_len(plain_text[:cursor])
+    for chunk in chunks:
+        start = plain_text.find(chunk, cursor)
+        if start < 0:
+            start = cursor
+        utf16_start = _utf16_len(plain_text[:start])
         utf16_end = utf16_start + _utf16_len(chunk)
         chunk_ranges.append((utf16_start, utf16_end))
-        cursor += len(chunk)
+        cursor = start + len(chunk)
 
     result: list[list[str]] = [[] for _ in chunks]
     for entry in text_styles:
@@ -573,6 +574,9 @@ class SignalChannel(BaseChannel):
             recipient_params = self._recipient_params(msg.chat_id)
 
             chunks = split_message(plain_text, self._MAX_MESSAGE_LEN) if plain_text else [""]
+            if not chunks and msg.media:
+                # A whitespace-only caption must not suppress attachments.
+                chunks = [""]
             chunk_styles = _partition_styles(plain_text, chunks, text_styles)
             for i, chunk in enumerate(chunks):
                 params: dict[str, Any] = {"message": chunk}

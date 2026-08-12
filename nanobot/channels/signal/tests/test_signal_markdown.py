@@ -462,6 +462,16 @@ def test_partition_styles_range_spanning_chunks_is_split():
     assert parts[1] == ["0:3:BOLD"]
 
 
+def test_partition_styles_indented_chunk_keeps_offsets():
+    """A newline-split chunk keeps its leading indentation, so style offsets
+    must be rebased to the chunk's actual UTF-16 start."""
+    plain, styles = _markdown_to_signal("line one\n    **tail**")
+    chunks = split_message(plain, 12)
+    assert chunks == ["line one", "    tail"]
+    parts = _partition_styles(plain, chunks, styles)
+    assert any(s == "4:4:BOLD" for s in parts[1])
+
+
 # ---------------------------------------------------------------------------
 # Adjacency, nesting, and malformed input
 # ---------------------------------------------------------------------------

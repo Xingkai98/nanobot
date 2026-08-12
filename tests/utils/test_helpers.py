@@ -24,6 +24,50 @@ def test_split_message_nonpositive_maxlen_returns_unsplit():
     assert split_message(content, max_len=-1) == [content]
 
 
+def test_split_message_preserves_indentation_after_newline():
+    content = "line one\n    indented line two continues here"
+    chunks = split_message(content, max_len=20)
+    assert len(chunks) >= 2
+    # The newline is consumed, but the following line keeps its indentation.
+    assert chunks[1].startswith("    indented")
+
+
+def test_split_message_avoids_whitespace_only_chunk():
+    # An indented line longer than the limit must not split into a bare
+    # whitespace chunk at the leading indentation.
+    content = "    " + "A" * 60
+    chunks = split_message(content, max_len=20)
+    assert all(c.strip() for c in chunks)
+    assert "".join(chunks) == content
+
+
+def test_split_message_drops_long_leading_whitespace_run():
+    # A leading whitespace run at least max_len long must not be emitted as a
+    # whitespace-only chunk.
+    chunks = split_message(" " * 30 + "A", max_len=20)
+    assert chunks == ["A"]
+
+
+def test_split_message_drops_whitespace_only_line_before_newline():
+    chunks = split_message("    \n" + "A" * 100, max_len=20)
+    assert all(c.strip() for c in chunks)
+    assert "".join(chunks) == "A" * 100
+
+
+def test_split_message_drops_trailing_whitespace_only_chunk():
+    chunks = split_message("A" * 20 + " " * 5, max_len=20)
+    assert chunks == ["A" * 20]
+
+
+def test_split_message_space_before_newline_preserves_indentation():
+    # A space boundary immediately before a newline must not erase the newline
+    # or the following indentation.
+    chunks = split_message("hello \n    tail", max_len=6)
+    assert chunks[0] == "hello"
+    assert chunks[1].startswith("    ")  # indentation preserved
+    assert "".join(chunks) == "hello" + "    tail"
+
+
 def test_truncate_text_to_tokens_keeps_text_within_budget():
     text = "hello world " * 100
 

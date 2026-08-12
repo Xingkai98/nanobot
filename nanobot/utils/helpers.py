@@ -631,17 +631,35 @@ def split_message(content: str, max_len: int = 2000) -> list[str]:
     chunks: list[str] = []
     while content:
         if len(content) <= max_len:
-            chunks.append(content)
+            if content.strip():
+                chunks.append(content)
             break
         cut = content[:max_len]
-        # Try to break at newline first, then space, then hard break
-        pos = cut.rfind("\n")
-        if pos <= 0:
-            pos = cut.rfind(" ")
-        if pos <= 0:
-            pos = max_len
-        chunks.append(content[:pos])
-        content = content[pos:].lstrip()
+        # Try to break at a newline, then a space, then hard-break mid-word.
+        newline_pos = cut.rfind("\n")
+        if newline_pos >= 0:
+            chunk = content[:newline_pos]
+            # Consume only the newline so the next line keeps its indentation.
+            content = content[newline_pos + 1 :]
+            if chunk.strip():
+                chunks.append(chunk)
+            continue
+        space_pos = cut.rfind(" ")
+        if space_pos > 0 and content[:space_pos].strip():
+            # Break at a space and strip leading spaces/tabs from the
+            # remainder (but not a following newline, whose indentation must
+            # survive for the next chunk).
+            chunks.append(content[:space_pos])
+            content = content[space_pos:].lstrip(" \t")
+            continue
+        if not cut.strip():
+            # A leading whitespace run at least max_len long would otherwise be
+            # emitted as a whitespace-only chunk; drop it and continue.
+            content = content.lstrip()
+            continue
+        # Hard break mid-word.
+        chunks.append(cut)
+        content = content[max_len:]
     return chunks
 
 

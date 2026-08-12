@@ -1330,6 +1330,23 @@ class TestSend:
         assert params.get("attachments") == ["/tmp/file.jpg"]
 
     @pytest.mark.asyncio
+    async def test_send_media_with_whitespace_caption_still_sends(self):
+        # A whitespace-only caption (even one long enough to be split away)
+        # must not suppress the attachment.
+        ch, client = self._make_send_channel()
+        ch._MAX_MESSAGE_LEN = 12  # type: ignore[attr-defined]
+        msg = OutboundMessage(
+            channel="signal",
+            chat_id="+19995550001",
+            content=" " * 50,
+            media=["/tmp/file.jpg"],
+        )
+        await ch.send(msg)
+        assert len(client.posts) == 1
+        params = client.posts[0]["json"]["params"]
+        assert params.get("attachments") == ["/tmp/file.jpg"]
+
+    @pytest.mark.asyncio
     async def test_send_progress_message_does_not_stop_typing(self):
         ch, client = self._make_send_channel()
         stopped: list[str] = []
