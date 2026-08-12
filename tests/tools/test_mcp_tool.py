@@ -1925,6 +1925,43 @@ def test_mcp_tool_name_limits_long_name():
     assert name.startswith("mcp_")
 
 
+def test_mcp_tool_name_nonascii_falls_back_to_digest():
+    # A fully non-ASCII name sanitizes to "_", so it must fall back to a
+    # digest-based name to stay unique across tools.
+    assert _sanitize_mcp_tool_name("获取天气") == "tool_e3d6cd6d"
+
+
+def test_mcp_tool_name_nonascii_names_do_not_collide():
+    assert _sanitize_mcp_tool_name("获取天气") != _sanitize_mcp_tool_name("日本語ツール")
+
+
+def test_mcp_tool_name_nonascii_tool_after_ascii_server_keeps_digest():
+    # A non-ASCII tool name behind an ASCII server prefix would collapse to a
+    # trailing underscore and collide with sibling tools; the digest keeps it
+    # distinct.
+    assert _sanitize_mcp_tool_name("mcp_weather_获取天气") == "mcp_weather_74642195"
+
+
+def test_mcp_tool_name_ascii_name_unchanged():
+    assert _sanitize_mcp_tool_name("get_weather") == "get_weather"
+
+
+def test_tool_wrapper_nonascii_tool_names_do_not_collide() -> None:
+    def make_wrapper(name: str) -> MCPToolWrapper:
+        tool_def = SimpleNamespace(
+            name=name,
+            description="non-ascii tool",
+            inputSchema={"type": "object", "properties": {}},
+        )
+        return MCPToolWrapper(SimpleNamespace(call_tool=None), "weather", tool_def)
+
+    weather = make_wrapper("获取天气")
+    forecast = make_wrapper("天气预报")
+    assert weather.name != forecast.name
+    assert weather.name.startswith("mcp_weather_")
+    assert forecast.name.startswith("mcp_weather_")
+
+
 def test_long_server_name_tools_are_matched_by_server_name() -> None:
     server_name = "very-long-server-name-" * 4
     tool_def = SimpleNamespace(

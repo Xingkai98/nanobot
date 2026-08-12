@@ -182,19 +182,34 @@ _MAX_TOOL_NAME_LENGTH = 64
 _HASH_LENGTH = 8
 
 
+def _short_digest(value: str, length: int = _HASH_LENGTH) -> str:
+    """Return a short sha1 hex digest prefix for a value."""
+    return hashlib.sha1(value.encode("utf-8")).hexdigest()[:length]
+
+
 def _limit_tool_name(name: str, max_length: int = _MAX_TOOL_NAME_LENGTH) -> str:
     """Limit a tool name while keeping short names unchanged."""
     if len(name) <= max_length:
         return name
 
-    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:_HASH_LENGTH]
+    digest = _short_digest(name)
     prefix_length = max_length - _HASH_LENGTH - 1
     return f"{name[:prefix_length]}_{digest}"
 
 
 def _sanitize_mcp_tool_name(name: str) -> str:
     """Sanitize and limit an MCP-derived tool name."""
-    return _limit_tool_name(_sanitize_name(name))
+    sanitized = _sanitize_name(name)
+    if not sanitized.strip("_"):
+        # A fully non-ASCII name collapses to underscores and would collide
+        # with every other such name; fall back to a digest-based name.
+        return f"tool_{_short_digest(name)}"
+    if any(ord(c) > 127 for c in name):
+        # A non-ASCII run is replaced and collapsed by _sanitize_name, losing
+        # the distinguishing suffix (e.g. a non-ASCII tool name after an ASCII
+        # server prefix). Append a digest of the original name to stay unique.
+        sanitized = f"{sanitized.rstrip('_')}_{_short_digest(name)}"
+    return _limit_tool_name(sanitized)
 
 
 def _is_transient(exc: BaseException) -> bool:
