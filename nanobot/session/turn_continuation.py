@@ -31,6 +31,10 @@ _GOAL_CONTINUATION_KIND = "sustained_goal"
 _GOAL_CONTINUATION_SENDER = "system:continuation"
 _GOAL_CONTINUATION_ROUNDS_KEY = "_sustained_goal_continuation_rounds"
 _MAX_GOAL_CONTINUATION_ROUNDS = 12
+# Tool names that close an active sustained goal. ``complete_goal`` is the
+# legacy name older builds shipped and still appears in model output (see
+# #4864); both resolve to the same completion intent.
+_GOAL_COMPLETION_TOOL_NAMES = frozenset({"update_goal", "complete_goal"})
 _STRIPPED_INBOUND_META_KEYS = {
     INTERNAL_CONTINUATION_PENDING_META,
     "goal_requested",
@@ -104,6 +108,34 @@ def should_finalize_on_max_iterations(
     )
 
 
+def _failed_goal_completion_attempt(messages: list[dict[str, Any]]) -> bool:
+    """True when the context already contains a failed attempt to close the goal.
+
+    A malformed or unsupported completion call — a bare-string argument the
+    gateway could not coerce, the legacy ``complete_goal`` name, or an
+    invalid action — surfaces as a ``tool`` message whose content starts with
+    ``Error:``. The goal stays active, so the continuation policy would
+    otherwise re-inject the same "continue and call update_goal complete"
+    prompt and re-fire the identical failing call every round (#4864). One
+    failed attempt is enough to break that loop: the user can still retry
+    from a real inbound message.
+
+    The scan covers the full message context rather than only this turn's
+    messages. A stale malformed completion in history is exactly the
+    loop-prone state the guard exists to break, and suppressing continuation
+    is the conservative choice for it.
+    """
+    for message in messages:
+        if message.get("role") != "tool":
+            continue
+        if message.get("name") not in _GOAL_COMPLETION_TOOL_NAMES:
+            continue
+        content = message.get("content")
+        if isinstance(content, str) and content.startswith("Error:"):
+            return True
+    return False
+
+
 async def maybe_continue_turn(ctx: TurnContext) -> bool:
     """Queue an internal continuation for *ctx* when policy allows it."""
     if ctx.session is None or ctx.pending_queue is None:
@@ -114,6 +146,12 @@ async def maybe_continue_turn(ctx: TurnContext) -> bool:
         session_metadata=ctx.session.metadata,
         message_metadata=ctx.msg.metadata,
     ):
+        return False
+    if _failed_goal_completion_attempt(ctx.all_messages):
+        logger.info(
+            "Sustained goal continuation suppressed: a goal-closing tool call "
+            "already failed this turn"
+        )
         return False
 
     metadata = _internal_continuation_metadata(

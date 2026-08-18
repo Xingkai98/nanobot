@@ -165,3 +165,78 @@ def test_save_skip_unchanged_for_standalone_current_message():
         history_count=1,
         input_persisted_early=False,
     ) == 2
+
+
+def _continuation_ctx(metadata, messages):
+    return SimpleNamespace(
+        session=SimpleNamespace(metadata=metadata),
+        msg=InboundMessage(channel="feishu", sender_id="u1", chat_id="c1", content="start"),
+        session_key="feishu:c1",
+        pending_queue=asyncio.Queue(),
+        stop_reason="max_iterations",
+        final_content="paused",
+        all_messages=messages,
+        visible_run_started_at=1234.5,
+    )
+
+
+@pytest.mark.asyncio
+async def test_failed_goal_completion_attempt_blocks_continuation():
+    """#4864: a failed goal-closing call must not re-fire via continuation.
+
+    A malformed ``update_goal`` completion leaves the goal active; without the
+    guard the continuation policy re-injects the same prompt and the identical
+    failing call loops every round.
+    """
+    meta = {GOAL_STATE_KEY: {"status": "active", "objective": "x"}}
+    messages = [
+        {"role": "system", "content": "system"},
+        {"role": "user", "content": "start"},
+        {"role": "assistant", "content": "", "tool_calls": []},
+        {
+            "role": "tool",
+            "tool_call_id": "call-1",
+            "name": "update_goal",
+            "content": "Error: Tool 'update_goal' parameters must be a JSON object, got str.",
+        },
+    ]
+
+    assert await maybe_continue_turn(_continuation_ctx(meta, messages)) is False
+    assert "_sustained_goal_continuation_rounds" not in meta
+
+
+@pytest.mark.asyncio
+async def test_failed_legacy_complete_goal_blocks_continuation():
+    """The legacy ``complete_goal`` name is caught by the same guard."""
+    meta = {GOAL_STATE_KEY: {"status": "active", "objective": "x"}}
+    messages = [
+        {"role": "system", "content": "system"},
+        {"role": "user", "content": "start"},
+        {
+            "role": "tool",
+            "tool_call_id": "call-1",
+            "name": "complete_goal",
+            "content": "Error: Tool 'complete_goal' parameters must be a JSON object, got str.",
+        },
+    ]
+
+    assert await maybe_continue_turn(_continuation_ctx(meta, messages)) is False
+
+
+@pytest.mark.asyncio
+async def test_unrelated_tool_error_does_not_block_continuation():
+    """Only goal-closing failures suppress continuation; other tools still loop."""
+    meta = {GOAL_STATE_KEY: {"status": "active", "objective": "x"}}
+    messages = [
+        {"role": "system", "content": "system"},
+        {"role": "user", "content": "start"},
+        {"role": "assistant", "content": "", "tool_calls": []},
+        {
+            "role": "tool",
+            "tool_call_id": "call-1",
+            "name": "read_file",
+            "content": "Error: no such file",
+        },
+    ]
+
+    assert await maybe_continue_turn(_continuation_ctx(meta, messages)) is True
